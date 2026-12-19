@@ -302,7 +302,10 @@ class SystemMonitor:
                     )
                 except OSError:
                     continue
-            bat = psutil.sensors_battery()
+            try:
+                bat = psutil.sensors_battery()
+            except (OSError, RuntimeError):
+                bat = None
             battery = (
                 {
                     "supported": True,

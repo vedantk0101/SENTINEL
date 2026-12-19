@@ -139,3 +139,52 @@ gh auth login
 ```
 
 Restart the backend and companion after updating the project. Keep `.env`, Git credentials, and tokens out of source control.
+
+
+---
+
+## Interruption-Resilient Execution Harness (Prototype)
+
+This prototype adds the three suggested tool categories:
+- **Agent execution:** LangGraph state graph (`backend/execution_harness/runner.py`) with reconcile → reserve → verify stages.
+- **Tracing:** OpenTelemetry spans (`backend/execution_harness/observability.py`), exported to the local console by default.
+- **Repeatable trials:** pytest plus a deterministic local event-portal simulator (`backend/execution_harness/simulator.py`).
+
+### Run the controlled comparison
+Install updated dependencies from the project root, then start the backend and call:
+- `GET /api/harness/scenarios`
+- `POST /api/harness/compare`
+
+The UI comparison calls the configured Groq model once to produce a shared task plan, then replays that identical plan against the same deterministic simulated portal in both arms. It injects an accepted-then-timeout booking, stale calendar state, and a speaker availability change. The baseline blindly retries after the timeout; the harness reconciles the portal state, uses an idempotency key, syncs the calendar, and rechecks speaker availability before invitations. Metrics include completion, duplicate actions, tool calls/resource units, spend, and invitations.
+
+**Evaluation caveat:** this is a deterministic simulator demonstration, not a claim about live venue portals or measured production Groq performance. The live UI comparison uses the same configured Groq model and one shared planner response for both arms. The policy comparison remains deterministic so retries and fault outcomes are repeatable. The current resource unit is one simulator tool operation. OpenTelemetry console output is local; configure an OTLP exporter/collector for a central trace UI.
+
+### GitHub repository operations
+SENTINEL supports GitHub push and now adds empty repository creation and repository deletion through the authenticated GitHub CLI (`gh`). Create/delete actions require the app's confirmation flow. Deletion requires the exact `OWNER/REPOSITORY` identifier. Keep GitHub CLI authenticated locally; no token is stored in the project.
+
+### Messaging boundary
+WhatsApp currently opens WhatsApp Web and prepares/copies message text. It does **not** automatically choose a contact or press Send in this prototype. This avoids sending to the wrong person; contact resolution and a second explicit send confirmation are required before adding an automated send workflow.
+
+### Install new stack dependencies
+```powershell
+..\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+## SynaptiX Harness — Brain and interface update
+
+The frontend now includes a **Brain** workspace for browsing saved conversations and a chronological activity stream. The backend records API method, endpoint path, response status, and elapsed time for `/api/*` requests, while the browser records interactive control clicks. Request bodies and authorization headers are deliberately not captured. Stored activity metadata is passed through secret redaction.
+
+The interface uses a platinum / liquid-glass visual theme and an SH → SynaptiX Harness startup reveal. Brain data is stored locally in the SQLite database under `storage/sentinel.db`. Keep the `storage/` runtime directory and `.env` local; never commit credentials or runtime token/database files.
+
+## SynaptiX account and desktop authorization update
+
+The frontend now includes Firebase Authentication (email/password with email verification, Google popup, Apple popup, password reset), a Brain galaxy overview, and an **Auth PC** permission disclosure page. The Firebase web configuration is a public client identifier; protect the project with Firebase Authentication provider settings, authorized domains, email-enumeration protections, and appropriate backend security rules. Enable **Email/Password**, **Google**, and **Apple** in Firebase Console. Apple sign-in additionally requires an Apple Developer Services ID, return URL, and private-key configuration in Firebase.
+
+The account flow loads Firebase's official modular browser SDK from Google's `gstatic` CDN, so an extra npm package is not required. It needs network access to that CDN. Add the deployed app's host to Firebase Authentication → Settings → Authorized domains.
+
+**Windows authorization boundary:** Auth PC can check whether the local companion is online and explain requested scopes. A browser cannot display or approve the genuine Windows User Account Control (UAC) dialog, grant administrator privileges, or authorize arbitrary desktop access. Elevated access must be implemented by a locally installed and appropriately signed Windows companion/installer that requests UAC through Windows itself. The UI deliberately does not fake that system prompt or silently elevate the process. Existing granular permission and confirmation controls remain the enforcement boundary.
+
+The registration policy text is a starter disclosure based on the current app's known behavior, not a legal review. Confirm retention, deletion, subprocessors, jurisdiction, and support procedures before production launch.
+
+**Production security note:** the Firebase sign-in gate is a frontend account experience. The existing backend still uses its local SENTINEL token / loopback development policy; it does not yet verify Firebase ID tokens. Do not expose the backend publicly based on the frontend login screen alone. Before remote production deployment, enforce Firebase ID-token verification (for example with Firebase Admin SDK and server-side credentials), enable `SENTINEL_REQUIRE_AUTH=true`, configure HTTPS/CORS, and apply least-privilege authorization to each endpoint. The Firebase web API key is intended to be public, but should still be restricted to the required APIs and authorized web origins in Google Cloud.

@@ -22,7 +22,7 @@ from companion.windows.file_manager import file_manager
 from companion.windows.settings_nav import settings_navigator
 from companion.windows.system_monitor import system_monitor
 from companion.windows.window_control import window_controller
-from companion.services.github_service import push_folder
+from companion.services.github_service import push_folder, create_blank_repository, delete_repository
 from companion.services.desktop_actions import open_chrome_tab, copy_selected_text, open_whatsapp
 
 app = FastAPI(title="SENTINEL Windows Companion", version="1.0.0")
@@ -281,3 +281,27 @@ def copy_selection() -> Dict[str, Any]:
 def whatsapp_open(body: WhatsAppOpenRequest) -> Dict[str, Any]:
     _check_not_stopped()
     return open_whatsapp(body.text)
+
+
+class GitHubCreateRequest(BaseModel):
+    name: str
+    visibility: str = "private"
+
+class GitHubDeleteRequest(BaseModel):
+    repository: str
+
+@app.post("/github/create", dependencies=[Depends(verify_token)])
+def github_create(body: GitHubCreateRequest) -> Dict[str, Any]:
+    _check_not_stopped()
+    try:
+        return create_blank_repository(body.name, body.visibility)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@app.post("/github/delete", dependencies=[Depends(verify_token)])
+def github_delete(body: GitHubDeleteRequest) -> Dict[str, Any]:
+    _check_not_stopped()
+    try:
+        return delete_repository(body.repository)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

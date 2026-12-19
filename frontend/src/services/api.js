@@ -171,6 +171,10 @@ export const api = {
     request('/api/developer/inspect', { method: 'POST', body: JSON.stringify({ project_path }) }),
   devRun: (payload) => request('/api/developer/run', { method: 'POST', body: JSON.stringify(payload) }),
 
+  // Brain — conversations and operational activity
+  brainOverview: (limit = 150, query = '') => request(`/api/brain/overview?limit=${limit}&query=${encodeURIComponent(query)}`),
+  logBrainEvent: (payload) => request('/api/brain/events', { method: 'POST', body: JSON.stringify(payload) }),
+
   // Memory Center
   listMemories: (query = '', category = '') =>
     request(`/api/memory?query=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}`),
@@ -193,4 +197,5 @@ export const api = {
   listBenchmarks: () => request('/api/benchmarks'),
   runBenchmark: (include_groq = false) =>
     request('/api/benchmarks/run', { method: 'POST', body: JSON.stringify({ include_groq }) }),
+  compareExecutionHarness: () => request('/api/harness/compare', { method: 'POST' }),
 };

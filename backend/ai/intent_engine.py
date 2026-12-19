@@ -543,6 +543,21 @@ class IntentEngine:
             )
 
         # Desktop productivity and GitHub publishing
+        if atype == ActionType.GITHUB_CREATE_REPO:
+            name = str(params.get("name", "")).strip()
+            visibility = str(params.get("visibility", "private")).lower()
+            if not name or visibility not in {"public", "private"}:
+                return StandardResponse(success=False, action_type=atype.value, result="Provide a repository name and choose public or private visibility.", status="failed")
+            res = await companion_client.post("/github/create", {"name": name, "visibility": visibility}, timeout=150)
+            return StandardResponse(success=bool(res.get("success")), action_type=atype.value, result=res.get("message", f"Created {visibility} repository {name}."), data=res, status="completed" if res.get("success") else "failed")
+
+        if atype == ActionType.GITHUB_DELETE_REPO:
+            repository = str(params.get("repository", "")).strip()
+            if not repository:
+                return StandardResponse(success=False, action_type=atype.value, result="Specify the repository as OWNER/REPOSITORY.", status="failed")
+            res = await companion_client.post("/github/delete", {"repository": repository}, timeout=150)
+            return StandardResponse(success=bool(res.get("success")), action_type=atype.value, result=res.get("message", "GitHub repository deleted."), data=res, status="completed" if res.get("success") else "failed")
+
         if atype == ActionType.GITHUB_PUSH:
             folder = str(params.get("folder", "")).strip()
             if not folder:

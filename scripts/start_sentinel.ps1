@@ -4,7 +4,10 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
 $VenvPython = Join-Path $Root ".venv\Scripts\python.exe"
-$Python = if (Test-Path $VenvPython) { $VenvPython } else {
+$ParentVenvPython = Join-Path (Split-Path -Parent $Root) "venv\Scripts\python.exe"
+$Python = if (Test-Path $VenvPython) { $VenvPython } elseif (Test-Path $ParentVenvPython) {
+    $ParentVenvPython
+} else {
     $alt = Join-Path $env:LOCALAPPDATA "Python\bin\python.exe"
     if (Test-Path $alt) { $alt } else { "python" }
 }

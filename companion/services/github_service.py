@@ -4,7 +4,7 @@ import os, re, shutil, subprocess
 from pathlib import Path
 from typing import Any
 
-_SECRET_NAMES = {'.env', '.env.local', '.env.production', 'id_rsa', 'id_ed25519', 'credentials.json'}
+_SECRET_NAMES = {'.env', '.env.local', '.env.production', 'id_rsa', 'id_ed25519', 'credentials.json', 'firebase.json', 'service-account.json'}
 
 def _run(args: list[str], cwd: Path, timeout: int = 90) -> str:
     p = subprocess.run(args, cwd=str(cwd), capture_output=True, text=True, timeout=timeout, shell=False)
@@ -32,20 +32,13 @@ def push_folder(folder: str, visibility: str = 'private', commit_message: str = 
     _run([git, 'init'], raw)
     # Refuse to publish obvious local secrets even if a .gitignore is missing.
     suspicious = []
-    for candidate in raw.rglob('*'):
-        if not candidate.is_file() or '.git' in candidate.parts or any(x in {'node_modules','venv','.venv','__pycache__'} for x in candidate.parts):
+    for p in raw.rglob('*'):
+        if not p.is_file() or '.git' in p.parts or any(x in {'node_modules','venv','.venv','__pycache__'} for x in p.parts):
             continue
-        if candidate.name.lower() not in _SECRET_NAMES and candidate.suffix.lower() not in {'.pem', '.p12', '.pfx'}:
-            continue
-        relative = candidate.relative_to(raw).as_posix()
-        # A secret file is safe to leave on disk when Git ignores it. However,
-        # if it is already tracked, .gitignore cannot protect it from being pushed.
-        tracked = subprocess.run([git, 'ls-files', '--error-unmatch', '--', relative], cwd=str(raw), capture_output=True, text=True, shell=False).returncode == 0
-        ignored = subprocess.run([git, 'check-ignore', '-q', '--', relative], cwd=str(raw), capture_output=True, text=True, shell=False).returncode == 0
-        if tracked or not ignored:
-            suspicious.append(relative)
-    if visibility == 'public' and suspicious:
-        raise RuntimeError('Public push blocked: possible secret files found: ' + ', '.join(suspicious[:12]) + '. Remove them or add them to .gitignore, then retry.')
+        if p.name.lower() in _SECRET_NAMES or p.suffix.lower() in {'.pem', '.p12', '.pfx'}:
+            suspicious.append(str(p.relative_to(raw)))
+    if suspicious:
+        raise RuntimeError('GitHub push blocked: possible secret files found: ' + ', '.join(suspicious[:12]) + '. Remove them from the folder (or move them outside the project) before pushing. .gitignore alone is not treated as proof that a secret is safe.')
     _run([git, 'add', '-A'], raw)
     staged = _run([git, 'status', '--porcelain'], raw)
     if not staged:
@@ -66,3 +59,39 @@ def push_folder(folder: str, visibility: str = 'private', commit_message: str = 
     _run([git, 'push', '-u', 'origin', 'HEAD'], raw, timeout=180)
     remote_url = _run([git, 'remote', 'get-url', 'origin'], raw)
     return {'success': True, 'message': 'Committed and pushed changes to the configured GitHub remote.', 'folder': str(raw), 'remote': remote_url}
+
+
+def create_blank_repository(name: str, visibility: str = "private") -> dict[str, Any]:
+    """Create an empty GitHub repository using the authenticated gh CLI."""
+    clean = name.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", clean):
+        raise ValueError("Repository name may contain only letters, numbers, dots, underscores, and hyphens.")
+    if visibility not in {"private", "public"}:
+        raise ValueError("Repository visibility must be private or public.")
+    gh = shutil.which("gh")
+    if not gh:
+        raise RuntimeError("GitHub CLI (gh) is required. Install it and run `gh auth login`.")
+    auth = subprocess.run([gh, "auth", "status"], capture_output=True, text=True, shell=False)
+    if auth.returncode:
+        raise RuntimeError("GitHub CLI is not authenticated. Run `gh auth login` first.")
+    flag = "--public" if visibility == "public" else "--private"
+    output = subprocess.run([gh, "repo", "create", clean, flag], capture_output=True, text=True, timeout=120, shell=False)
+    if output.returncode:
+        raise RuntimeError((output.stderr or output.stdout or "Repository creation failed.").strip()[-1200:])
+    return {"success": True, "name": clean, "visibility": visibility, "url": (output.stdout or "").strip()}
+
+def delete_repository(repository: str) -> dict[str, Any]:
+    """Delete a remote repository. Caller MUST enforce explicit confirmation."""
+    repo = repository.strip().removesuffix(".git")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise ValueError("Repository must be specified as OWNER/REPOSITORY.")
+    gh = shutil.which("gh")
+    if not gh:
+        raise RuntimeError("GitHub CLI (gh) is required. Install it and run `gh auth login`.")
+    auth = subprocess.run([gh, "auth", "status"], capture_output=True, text=True, shell=False)
+    if auth.returncode:
+        raise RuntimeError("GitHub CLI is not authenticated. Run `gh auth login` first.")
+    output = subprocess.run([gh, "repo", "delete", repo, "--yes"], capture_output=True, text=True, timeout=120, shell=False)
+    if output.returncode:
+        raise RuntimeError((output.stderr or output.stdout or "Repository deletion failed.").strip()[-1200:])
+    return {"success": True, "repository": repo, "message": f"Deleted GitHub repository {repo}."}

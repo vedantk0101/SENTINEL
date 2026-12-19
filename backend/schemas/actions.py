@@ -39,6 +39,8 @@ class ActionType(str, Enum):
     KILL_PROCESS = "kill_process"
     BROWSER_ACTION = "browser_action"
     GITHUB_PUSH = "github_push"
+    GITHUB_CREATE_REPO = "github_create_repo"
+    GITHUB_DELETE_REPO = "github_delete_repo"
     COPY_SELECTED_TEXT = "copy_selected_text"
     OPEN_CHROME_TAB = "open_chrome_tab"
     OPEN_WHATSAPP = "open_whatsapp"

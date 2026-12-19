@@ -6,6 +6,8 @@ export default function BenchmarkLabPage({ onNotify }) {
   const [runs, setRuns] = useState([]);
   const [includeGroq, setIncludeGroq] = useState(false);
   const [running, setRunning] = useState(false);
+  const [harnessResult, setHarnessResult] = useState(null);
+  const [harnessRunning, setHarnessRunning] = useState(false);
 
   const load = async () => {
     try {
@@ -33,6 +35,19 @@ export default function BenchmarkLabPage({ onNotify }) {
 
   const latest = runs[0];
 
+  const runHarness = async () => {
+    setHarnessRunning(true);
+    try {
+      const result = await api.compareExecutionHarness();
+      setHarnessResult(result);
+      onNotify?.('Interruption-resilience comparison completed.', 'success');
+    } catch (e) {
+      onNotify?.(e.message, 'error');
+    } finally {
+      setHarnessRunning(false);
+    }
+  };
+
   return (
     <div className="stack">
       <div className="page-header">
@@ -45,11 +60,33 @@ export default function BenchmarkLabPage({ onNotify }) {
             <input type="checkbox" checked={includeGroq} onChange={(e) => setIncludeGroq(e.target.checked)} />
             Include live Groq API probe
           </label>
+          <button type="button" className="btn btn-secondary" onClick={runHarness} disabled={harnessRunning}>
+            {harnessRunning ? 'Comparing...' : 'Run Resilience Trial'}
+          </button>
           <button type="button" className="btn btn-primary" onClick={runNow} disabled={running}>
             <Play size={14} /> {running ? 'Running...' : 'Run Benchmark'}
           </button>
         </div>
       </div>
+
+      {harnessResult && (
+        <div className="card-white">
+          <div className="card-title">Interruption-Resilience Trial</div>
+          <p className="muted">{harnessResult.scenario}</p>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Metric</th><th>Baseline</th><th>Harness</th><th>Change</th></tr></thead>
+              <tbody>
+                <tr><td>Completion rate</td><td>{harnessResult.baseline.completion_rate}</td><td>{harnessResult.harness.completion_rate}</td><td>{harnessResult.delta.completion_rate}</td></tr>
+                <tr><td>Duplicate actions</td><td>{harnessResult.baseline.duplicate_actions}</td><td>{harnessResult.harness.duplicate_actions}</td><td>{harnessResult.delta.duplicate_actions}</td></tr>
+                <tr><td>Resource units</td><td>{harnessResult.baseline.resource_units}</td><td>{harnessResult.harness.resource_units}</td><td>{harnessResult.delta.resource_units}</td></tr>
+                <tr><td>Budget spent</td><td>${harnessResult.baseline.budget_spent}</td><td>${harnessResult.harness.budget_spent}</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">Controlled simulator trial: same task, same simulated tools, same budget and one planner call per arm. See README for limitations.</p>
+        </div>
+      )}
 
       {latest && (
         <div className="card-white">

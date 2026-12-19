@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Settings,
   Shield,
+  Laptop,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -23,6 +24,8 @@ export const NAV_ITEMS = [
   { id: 'browser', label: 'Browser Automation', icon: Globe },
   { id: 'files', label: 'Files & Projects', icon: FolderOpen },
   { id: 'developer', label: 'Developer Tools', icon: Code2 },
+  { id: 'brain', label: 'Brain', icon: Brain },
+  { id: 'auth-pc', label: 'Auth PC', icon: Laptop },
   { id: 'memory', label: 'Memory Center', icon: Brain },
   { id: 'activity', label: 'Live Activity', icon: Activity },
   { id: 'benchmark', label: 'Benchmark Lab', icon: Gauge },
@@ -30,18 +33,18 @@ export const NAV_ITEMS = [
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export default function Sidebar({ activePage, onSelect, health }) {
+export default function Sidebar({ activePage, onSelect, health, onSignOut, user }) {
   const compOk = health?.companion?.status === 'ok';
   const groqOk = health?.groq?.configured;
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">
-          <Shield size={18} strokeWidth={2.4} />
+          <span className="brand-monogram">SH</span>
         </div>
         <div className="brand-text">
-          <div className="brand-title">SENTINEL</div>
-          <div className="brand-sub">Windows AI Assistant</div>
+          <div className="brand-title">SynaptiX Harness</div>
+          <div className="brand-sub">Intelligent execution system</div>
         </div>
       </div>
 
@@ -60,6 +63,7 @@ export default function Sidebar({ activePage, onSelect, health }) {
       </nav>
 
       <div className="sidebar-footer">
+        {user && <div className="sidebar-account"><span>{(user.displayName || user.email || 'S').slice(0,1).toUpperCase()}</span><div><b>{user.displayName || 'Signed in'}</b><small>{user.email}</small></div><button type="button" onClick={onSignOut} title="Sign out">↗</button></div>}
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span>Groq Cloud</span>
           <span className={`badge ${groqOk ? 'badge-success' : 'badge-warning'}`}>

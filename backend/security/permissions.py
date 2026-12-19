@@ -37,6 +37,8 @@ ACTION_PERMISSION_MAP: Dict[ActionType, PermissionCategory | None] = {
     ActionType.SEARCH_WEB: PermissionCategory.BROWSER_AUTOMATION,
     ActionType.BROWSER_ACTION: PermissionCategory.BROWSER_AUTOMATION,
     ActionType.GITHUB_PUSH: PermissionCategory.DEVELOPER_TOOLS,
+    ActionType.GITHUB_CREATE_REPO: PermissionCategory.DEVELOPER_TOOLS,
+    ActionType.GITHUB_DELETE_REPO: PermissionCategory.DEVELOPER_TOOLS,
     ActionType.COPY_SELECTED_TEXT: PermissionCategory.COMPUTER_CONTROL,
     ActionType.OPEN_CHROME_TAB: PermissionCategory.BROWSER_AUTOMATION,
     ActionType.OPEN_WHATSAPP: PermissionCategory.BROWSER_AUTOMATION,
@@ -89,6 +91,8 @@ SENSITIVE_ACTIONS = {
     ActionType.KILL_PROCESS,
     ActionType.MEMORY_DELETE,
     ActionType.GITHUB_PUSH,
+    ActionType.GITHUB_CREATE_REPO,
+    ActionType.GITHUB_DELETE_REPO,
     ActionType.OPEN_WHATSAPP,
 }
 

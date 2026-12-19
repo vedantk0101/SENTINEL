@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from backend.config import settings
-from backend.security.auth import redact_secrets
+from backend.security.auth import redact_secrets, redact_obj
 
 
 def _now() -> str:
@@ -307,10 +307,11 @@ class StorageDB:
         aid = str(uuid.uuid4())
         now = _now()
         safe_summary = redact_secrets(summary)
+        safe_data = redact_obj(data or {})
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO activity (id, action_type, source, status, summary, data_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (aid, action_type, source, status, safe_summary, json.dumps(data or {}, ensure_ascii=False), now),
+                (aid, action_type, source, status, safe_summary, json.dumps(safe_data, ensure_ascii=False), now),
             )
             conn.commit()
         return {
@@ -319,7 +320,7 @@ class StorageDB:
             "source": source,
             "status": status,
             "summary": safe_summary,
-            "data": data or {},
+            "data": safe_data,
             "created_at": now,
         }
 

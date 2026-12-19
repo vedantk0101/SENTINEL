@@ -11,15 +11,23 @@ import BrowserAutomationPage from './pages/BrowserAutomationPage';
 import FilesProjectsPage from './pages/FilesProjectsPage';
 import DeveloperToolsPage from './pages/DeveloperToolsPage';
 import MemoryCenterPage from './pages/MemoryCenterPage';
+import BrainPage from './pages/BrainPage';
+import StartupIntro from './components/StartupIntro';
 import LiveActivityPage from './pages/LiveActivityPage';
 import BenchmarkLabPage from './pages/BenchmarkLabPage';
 import DevicesPermissionsPage from './pages/DevicesPermissionsPage';
 import SettingsPage from './pages/SettingsPage';
 import { api } from './services/api';
 import { VoiceInputController } from './services/voice';
+import AuthPage from './pages/AuthPage';
+import AuthPCPage from './pages/AuthPCPage';
+import { auth, onAuthStateChanged, signOut } from './services/firebase';
 
 export default function App() {
   const [activePage, setActivePage] = useState('overview');
+  const [authUser, setAuthUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [showIntro, setShowIntro] = useState(true);
   const [health, setHealth] = useState(null);
   const [activeConversationId, setActiveConversationId] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -47,6 +55,32 @@ export default function App() {
       setHealth({ status: 'offline', groq: { configured: false }, companion: { status: 'offline' } });
     }
   };
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      const isSocial = user?.providerData?.some((p) => p.providerId !== 'password');
+      setAuthUser(user && (user.emailVerified || isSocial) ? user : null);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    const introTimer = window.setTimeout(() => setShowIntro(false), 3600);
+    return () => window.clearTimeout(introTimer);
+  }, []);
+
+  useEffect(() => {
+    const trackClick = (event) => {
+      const target = event.target?.closest?.('button, a, [role=button], [data-brain-track]');
+      if (!target || target.closest('[data-brain-ignore]')) return;
+      const label = (target.getAttribute('aria-label') || target.getAttribute('title') || target.dataset.brainTrack || target.innerText || target.textContent || target.tagName || 'UI control').trim().replace(/\s+/g, ' ').slice(0, 100);
+      if (!label) return;
+      api.logBrainEvent({ event_type: 'ui_click', label, page: activePage, metadata: { element: target.tagName.toLowerCase(), control: target.getAttribute('type') || '' } }).catch(() => {});
+    };
+    document.addEventListener('click', trackClick, true);
+    return () => document.removeEventListener('click', trackClick, true);
+  }, [activePage]);
 
   useEffect(() => {
     refreshHealth();
@@ -150,6 +184,10 @@ export default function App() {
         return <FilesProjectsPage onConfirmation={setPendingConfirm} onNotify={notify} />;
       case 'developer':
         return <DeveloperToolsPage onConfirmation={setPendingConfirm} onNotify={notify} />;
+      case 'brain':
+        return <BrainPage onNotify={notify} />;
+      case 'auth-pc':
+        return <AuthPCPage onNotify={notify} />;
       case 'memory':
         return <MemoryCenterPage onNotify={notify} />;
       case 'activity':
@@ -171,9 +209,14 @@ export default function App() {
     }
   };
 
+  if (showIntro) return <StartupIntro />;
+  if (!authReady) return <div className="auth-loading"><div className="auth-loading-mark">SH</div><span>Preparing your secure workspace…</span></div>;
+  if (!authUser) return <AuthPage onAuthenticated={setAuthUser} />;
+
   return (
-    <div className="app-shell">
-      <Sidebar activePage={activePage} onSelect={setActivePage} health={health} />
+    <>
+    <div className={`app-shell ${showIntro ? 'app-enter-pending' : 'app-entered'}`}>
+      <Sidebar activePage={activePage} onSelect={setActivePage} health={health} onSignOut={() => signOut(auth)} user={authUser} />
       <div className="main-area">
         <TopBar
           health={health}
@@ -207,5 +250,6 @@ export default function App() {
       </div>
       <ConfirmationModal pending={pendingConfirm} onDecision={handleConfirmDecision} busy={confirmBusy} />
     </div>
+    </>
   );
 }
