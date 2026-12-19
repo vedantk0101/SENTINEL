@@ -1,0 +1,78 @@
+import React from 'react';
+import {
+  LayoutDashboard,
+  MessageSquare,
+  Cpu,
+  Monitor,
+  Globe,
+  FolderOpen,
+  Code2,
+  Brain,
+  Activity,
+  Gauge,
+  ShieldCheck,
+  Settings,
+  Shield,
+} from 'lucide-react';
+
+export const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'workspace', label: 'AI Workspace', icon: MessageSquare },
+  { id: 'task-manager', label: 'Task Manager', icon: Cpu },
+  { id: 'control', label: 'Computer Control', icon: Monitor },
+  { id: 'browser', label: 'Browser Automation', icon: Globe },
+  { id: 'files', label: 'Files & Projects', icon: FolderOpen },
+  { id: 'developer', label: 'Developer Tools', icon: Code2 },
+  { id: 'memory', label: 'Memory Center', icon: Brain },
+  { id: 'activity', label: 'Live Activity', icon: Activity },
+  { id: 'benchmark', label: 'Benchmark Lab', icon: Gauge },
+  { id: 'permissions', label: 'Devices & Permissions', icon: ShieldCheck },
+  { id: 'settings', label: 'Settings', icon: Settings },
+];
+
+export default function Sidebar({ activePage, onSelect, health }) {
+  const compOk = health?.companion?.status === 'ok';
+  const groqOk = health?.groq?.configured;
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-mark">
+          <Shield size={18} strokeWidth={2.4} />
+        </div>
+        <div className="brand-text">
+          <div className="brand-title">SENTINEL</div>
+          <div className="brand-sub">Windows AI Assistant</div>
+        </div>
+      </div>
+
+      <nav className="nav-list" aria-label="Primary navigation">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className={`nav-item ${activePage === id ? 'active' : ''}`}
+            onClick={() => onSelect(id)}
+          >
+            <Icon size={17} strokeWidth={activePage === id ? 2.2 : 1.9} />
+            <span className="nav-label">{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="sidebar-footer">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span>Groq Cloud</span>
+          <span className={`badge ${groqOk ? 'badge-success' : 'badge-warning'}`}>
+            {groqOk ? 'Ready' : 'Key Needed'}
+          </span>
+        </div>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span>Companion</span>
+          <span className={`badge ${compOk ? 'badge-success' : 'badge-danger'}`}>
+            {compOk ? 'Online' : 'Offline'}
+          </span>
+        </div>
+      </div>
+    </aside>
+  );
+}
