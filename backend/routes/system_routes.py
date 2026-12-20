@@ -22,14 +22,8 @@ router = APIRouter()
 
 @router.get("/api/health")
 async def health_check() -> Dict[str, Any]:
-    comp = await companion_client.health()
-    return {
-        "status": "ok",
-        "service": "SENTINEL Backend",
-        "groq": settings.masked_groq_status(),
-        "companion": comp,
-        "emergency_stop": emergency_stop.status(),
-    }
+    # Public liveness endpoint: do not disclose model, companion, or emergency-stop state.
+    return {"status": "ok", "service": "SENTINEL Backend"}
 
 
 @router.get("/api/config/groq", dependencies=[Depends(verify_api_auth)])

@@ -35,6 +35,10 @@ class TestSecurityValidator(unittest.TestCase):
         with self.assertRaises(SecurityValidationError):
             validate_file_path("C:\\Program Files\\TestApp\\evil.exe", allow_nonexistent=True, write_operation=True)
 
+    def test_blocks_windows_style_traversal_on_all_platforms(self):
+        with self.assertRaises(SecurityValidationError):
+            validate_file_path("C:\\Users\\Public\\..\\Windows\\win.ini", allow_nonexistent=True)
+
     def test_url_validation_allows_http_https(self):
         self.assertEqual(validate_url("github.com"), "https://github.com")
         self.assertEqual(validate_url("https://example.com/path"), "https://example.com/path")

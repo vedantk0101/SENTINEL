@@ -25,6 +25,7 @@ from backend.schemas.api import (
     VoiceCommandRequest,
 )
 from backend.security.auth import verify_api_auth
+from backend.security.validator import SecurityValidationError, validate_file_path
 from backend.services.document_service import document_service
 from backend.services.storage_db import storage_db
 
@@ -168,10 +169,12 @@ async def ai_chat(body: ChatMessageRequest):
         parts: List[str] = []
         for fpath in body.attached_file_paths[:5]:
             try:
-                doc = document_service.read_document(fpath, max_chars=12000)
+                safe_path = validate_file_path(fpath, allow_nonexistent=False, write_operation=False)
+                doc = document_service.read_document(str(safe_path), max_chars=12000)
                 parts.append(f"[Attached file: {doc['metadata']['name']}]\n{doc['text']}")
-            except Exception as exc:
-                parts.append(f"[Could not read attachment {fpath}: {exc}]")
+            except (SecurityValidationError, OSError, ValueError, KeyError):
+                # Do not disclose host paths or filesystem details to the model/user.
+                parts.append("[Attachment could not be read: path is not allowed or file is unavailable.]")
         attachment_context = "\n\n".join(parts)
 
     # If user wants streaming pure chat (no automatic Windows action execution)

@@ -108,57 +108,66 @@ async def file_delete(body: Dict[str, Any]) -> StandardResponse:
 @router.post("/api/documents/read", dependencies=[Depends(verify_api_auth)])
 async def doc_read(body: Dict[str, Any]) -> StandardResponse:
     try:
-        data = document_service.read_document(str(body.get("path", "")))
+        safe_path = validate_file_path(str(body.get("path", "")), allow_nonexistent=False, write_operation=False)
+        data = document_service.read_document(str(safe_path))
         return StandardResponse(
             success=True,
             action_type="read_document",
             result=f"Read {data['metadata']['name']} ({data['char_count']} characters).",
             data=data,
         )
-    except Exception as exc:
-        return StandardResponse(success=False, action_type="read_document", result=str(exc), error=str(exc), status="failed")
+    except (SecurityValidationError, OSError, ValueError) as exc:
+        message = str(exc) if isinstance(exc, SecurityValidationError) else "Document is unavailable or could not be read."
+        return StandardResponse(success=False, action_type="read_document", result=message, error=message, status="failed")
 
 
 @router.post("/api/documents/search", dependencies=[Depends(verify_api_auth)])
 async def doc_search(body: Dict[str, Any]) -> StandardResponse:
     try:
-        data = document_service.search_in_document(str(body.get("path", "")), str(body.get("query", "")))
+        safe_path = validate_file_path(str(body.get("path", "")), allow_nonexistent=False, write_operation=False)
+        data = document_service.search_in_document(str(safe_path), str(body.get("query", "")))
         return StandardResponse(
             success=True,
             action_type="search_document",
             result=f"Found {data['match_count']} match(es).",
             data=data,
         )
-    except Exception as exc:
-        return StandardResponse(success=False, action_type="search_document", result=str(exc), error=str(exc), status="failed")
+    except (SecurityValidationError, OSError, ValueError) as exc:
+        message = str(exc) if isinstance(exc, SecurityValidationError) else "Document is unavailable or could not be searched."
+        return StandardResponse(success=False, action_type="search_document", result=message, error=message, status="failed")
 
 
 @router.post("/api/documents/compare", dependencies=[Depends(verify_api_auth)])
 async def doc_compare(body: Dict[str, Any]) -> StandardResponse:
     try:
-        data = document_service.compare_documents(str(body.get("path_a", "")), str(body.get("path_b", "")))
+        path_a = validate_file_path(str(body.get("path_a", "")), allow_nonexistent=False, write_operation=False)
+        path_b = validate_file_path(str(body.get("path_b", "")), allow_nonexistent=False, write_operation=False)
+        data = document_service.compare_documents(str(path_a), str(path_b))
         return StandardResponse(
             success=True,
             action_type="compare_documents",
             result=f"Similarity: {data['similarity_percent']}%.",
             data=data,
         )
-    except Exception as exc:
-        return StandardResponse(success=False, action_type="compare_documents", result=str(exc), error=str(exc), status="failed")
+    except (SecurityValidationError, OSError, ValueError) as exc:
+        message = str(exc) if isinstance(exc, SecurityValidationError) else "One or both documents are unavailable or could not be compared."
+        return StandardResponse(success=False, action_type="compare_documents", result=message, error=message, status="failed")
 
 
 @router.post("/api/documents/convert", dependencies=[Depends(verify_api_auth)])
 async def doc_convert(body: Dict[str, Any]) -> StandardResponse:
     try:
-        data = document_service.convert_document(str(body.get("path", "")), str(body.get("target_format", "pdf")))
+        safe_path = validate_file_path(str(body.get("path", "")), allow_nonexistent=False, write_operation=False)
+        data = document_service.convert_document(str(safe_path), str(body.get("target_format", "pdf")))
         return StandardResponse(
             success=True,
             action_type="convert_document",
             result=f"Converted to {data['output_path']} ({data['engine']}).",
             data=data,
         )
-    except Exception as exc:
-        return StandardResponse(success=False, action_type="convert_document", result=str(exc), error=str(exc), status="failed")
+    except (SecurityValidationError, OSError, ValueError) as exc:
+        message = str(exc) if isinstance(exc, SecurityValidationError) else "Document is unavailable or could not be converted."
+        return StandardResponse(success=False, action_type="convert_document", result=message, error=message, status="failed")
 
 
 @router.post("/api/documents/upload", dependencies=[Depends(verify_api_auth)])
@@ -169,12 +178,14 @@ async def doc_upload(request: Request) -> StandardResponse:
 
     if "application/json" in content_type.lower():
         payload = await request.json()
-        safe_name = Path(str(payload.get("filename") or "upload.txt")).name
+        safe_name = Path(str(payload.get("filename") or "upload.txt").replace("\\", "/")).name
         b64 = str(payload.get("content_base64") or "")
         if not b64:
             return StandardResponse(success=False, action_type="upload_document", result="File content is required.", status="failed")
+        if len(b64) > 35 * 1024 * 1024:
+            return StandardResponse(success=False, action_type="upload_document", result="File exceeds 25 MB upload limit.", status="failed")
         try:
-            content = base64.b64decode(b64)
+            content = base64.b64decode(b64, validate=True)
         except Exception as exc:
             return StandardResponse(success=False, action_type="upload_document", result=f"Invalid base64 upload: {exc}", status="failed")
     else:
@@ -183,8 +194,8 @@ async def doc_upload(request: Request) -> StandardResponse:
             file_obj = form.get("file")
             if file_obj is None:
                 return StandardResponse(success=False, action_type="upload_document", result="Missing 'file' field.", status="failed")
-            safe_name = Path(getattr(file_obj, "filename", "upload.txt") or "upload.txt").name
-            content = await file_obj.read()
+            safe_name = Path(str(getattr(file_obj, "filename", "upload.txt") or "upload.txt").replace("\\", "/")).name
+            content = await file_obj.read(25 * 1024 * 1024 + 1)
         except Exception as exc:
             return StandardResponse(
                 success=False,
@@ -195,6 +206,9 @@ async def doc_upload(request: Request) -> StandardResponse:
 
     if len(content) > 25 * 1024 * 1024:
         return StandardResponse(success=False, action_type="upload_document", result="File exceeds 25 MB upload limit.", status="failed")
+
+    if not safe_name or safe_name in {".", ".."} or any(ord(ch) < 32 for ch in safe_name):
+        return StandardResponse(success=False, action_type="upload_document", result="Invalid upload filename.", status="failed")
 
     target = uploads_dir / safe_name
     counter = 1

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hmac
+import json
 import re
+from functools import lru_cache
 from typing import Any
 
 from fastapi import Header, HTTPException, Request, status
@@ -50,30 +52,84 @@ def redact_obj(obj: Any) -> Any:
     return obj
 
 
+@lru_cache(maxsize=1)
+def _firebase_admin_app():
+    """Create Firebase Admin app lazily; never accept an unverified client identity."""
+    if not settings.firebase_service_account_json or not settings.firebase_project_id:
+        return None
+    try:
+        import firebase_admin
+        from firebase_admin import credentials
+        try:
+            return firebase_admin.get_app("sentinel-auth")
+        except ValueError:
+            service_account = json.loads(settings.firebase_service_account_json)
+            cred = credentials.Certificate(service_account)
+            return firebase_admin.initialize_app(
+                cred, {"projectId": settings.firebase_project_id}, name="sentinel-auth"
+            )
+    except Exception as exc:
+        raise RuntimeError("Firebase Admin authentication is misconfigured.") from exc
+
+
+def _verify_firebase_token(token: str) -> str | None:
+    # Fail closed unless a service account AND a single owner UID are configured.
+    if len(settings.firebase_allowed_uids) != 1:
+        return None
+    try:
+        app = _firebase_admin_app()
+        if app is None:
+            return None
+        from firebase_admin import auth as firebase_auth
+        decoded = firebase_auth.verify_id_token(token, app=app, check_revoked=True)
+        uid = str(decoded.get("uid", ""))
+        if not uid or uid not in settings.firebase_allowed_uids:
+            return None
+        return uid
+    except Exception:
+        return None
+
+
 async def verify_api_auth(
     request: Request,
     authorization: str | None = Header(default=None),
     x_sentinel_token: str | None = Header(default=None),
 ) -> bool:
-    """Validate API bearer or X-Sentinel-Token header.
+    """Authenticate local installs with the device token and remote users with Firebase.
 
-    When SENTINEL_REQUIRE_AUTH=false (local single-user desktop default),
-    loopback clients are permitted while remote non-loopback requests still require a valid token.
+    Remote access is fail-closed: Firebase Admin credentials and an explicit UID
+    allowlist are required. The allowlist is intentionally owner-only because this
+    application controls one Windows machine and its local data, not a multi-tenant cloud.
     """
     client_host = request.client.host if request.client else ""
     is_local = client_host in {"127.0.0.1", "::1", "localhost", "testclient"}
 
-    provided = x_sentinel_token or ""
-    if authorization and authorization.lower().startswith("bearer "):
-        provided = authorization[7:].strip()
-
-    if provided and hmac.compare_digest(provided, settings.api_token):
+    # Prefer the dedicated local-device token when present.
+    if x_sentinel_token and hmac.compare_digest(x_sentinel_token, settings.api_token):
+        request.state.auth_mode = "local_token"
+        request.state.user_id = "local-owner"
         return True
 
+    bearer = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        bearer = authorization[7:].strip()
+        if bearer and hmac.compare_digest(bearer, settings.api_token):
+            request.state.auth_mode = "local_token"
+            request.state.user_id = "local-owner"
+            return True
+        uid = _verify_firebase_token(bearer) if bearer else None
+        if uid:
+            request.state.auth_mode = "firebase"
+            request.state.user_id = uid
+            return True
+
+    # Development convenience is loopback-only. It never grants remote access.
     if not settings.require_auth and is_local:
+        request.state.auth_mode = "loopback_development"
+        request.state.user_id = "local-owner"
         return True
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required. Provide a valid X-Sentinel-Token or Bearer token.",
+        detail="Authentication required. Use the local SENTINEL device token or an allowlisted Firebase ID token.",
     )

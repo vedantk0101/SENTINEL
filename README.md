@@ -187,4 +187,18 @@ The account flow loads Firebase's official modular browser SDK from Google's `gs
 
 The registration policy text is a starter disclosure based on the current app's known behavior, not a legal review. Confirm retention, deletion, subprocessors, jurisdiction, and support procedures before production launch.
 
-**Production security note:** the Firebase sign-in gate is a frontend account experience. The existing backend still uses its local SENTINEL token / loopback development policy; it does not yet verify Firebase ID tokens. Do not expose the backend publicly based on the frontend login screen alone. Before remote production deployment, enforce Firebase ID-token verification (for example with Firebase Admin SDK and server-side credentials), enable `SENTINEL_REQUIRE_AUTH=true`, configure HTTPS/CORS, and apply least-privilege authorization to each endpoint. The Firebase web API key is intended to be public, but should still be restricted to the required APIs and authorized web origins in Google Cloud.
+**Backend authentication and deployment boundary:** the backend now accepts either the generated local SENTINEL device token or a Firebase ID token verified server-side with Firebase Admin SDK. Remote Firebase access fails closed unless `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, and exactly one `SENTINEL_FIREBASE_ALLOWED_UIDS` owner UID are configured. The single-owner restriction is intentional: SENTINEL operates one Windows host and local filesystem; it is not a multi-tenant cloud service. Do not add unrelated users to this allowlist. Set `SENTINEL_ENV=production`, `SENTINEL_REQUIRE_AUTH=true`, HTTPS, and an exact `SENTINEL_CORS_ORIGINS` list for a public deployment. The public health route exposes liveness only; interactive API documentation is disabled in production. The Firebase web API key is a public client identifier, not a server credential; restrict it to the required APIs and authorized origins.
+
+**Local desktop vs cloud hosting:** keep the backend and Windows Companion on the same trusted Windows machine for desktop control. A cloud-hosted backend cannot reach a user's `127.0.0.1` companion, and Firebase authentication does not create that network path. Do not expose port 8765 directly to the internet. If remote desktop control is required, add a separately authenticated, encrypted tunnel/VPN or a managed outbound relay with device pairing and revocation. Until that exists, a cloud deployment provides authenticated API access only; it does not provide remote Windows control.
+
+
+### Remote Firebase setup
+
+1. In Firebase Console, create/configure the Authentication project and enable only the sign-in providers you use.
+2. Create a Firebase Admin service-account key for the same project. Store its JSON in the server secret manager as `FIREBASE_SERVICE_ACCOUNT_JSON`; never put it in the frontend, repository, or a committed `.env`.
+3. Set `FIREBASE_PROJECT_ID` to that project's exact ID and `SENTINEL_FIREBASE_ALLOWED_UIDS` to the one trusted owner UID.
+4. Set `SENTINEL_ENV=production`, `SENTINEL_REQUIRE_AUTH=true`, `SENTINEL_CORS_ORIGINS` to the exact frontend origin(s), and terminate TLS at a trusted hosting provider/reverse proxy.
+5. Keep the Windows Companion bound to loopback. Do not expose it directly to the public internet.
+6. Confirm `/api/health` returns only liveness data, and verify unauthenticated remote requests receive HTTP 401 before connecting the frontend.
+
+The remote Firebase configuration is intentionally owner-only and does not provide tenant isolation for multiple accounts. For multiple independent users, implement per-user data ownership and per-device authorization before enabling that product model.

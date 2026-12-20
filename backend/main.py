@@ -20,10 +20,14 @@ from backend.routes import (
     brain_routes,
 )
 
+_production = settings.env.lower() in {"production", "prod"}
 app = FastAPI(
     title="SENTINEL Backend",
     description="Cloud-AI-powered Windows Assistant Orchestrator (Groq via Groq API)",
     version="1.0.0",
+    docs_url=None if _production else "/docs",
+    redoc_url=None if _production else "/redoc",
+    openapi_url=None if _production else "/openapi.json",
 )
 
 app.add_middleware(
@@ -46,7 +50,7 @@ async def record_api_activity(request: Request, call_next):
         return response
     finally:
         path = request.url.path
-        if path.startswith("/api/") and path != "/api/brain/events":
+        if path.startswith("/api/") and path not in {"/api/brain/events", "/api/health"}:
             try:
                 from backend.services.storage_db import storage_db
                 status_code = response.status_code if response is not None else 500

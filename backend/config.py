@@ -64,6 +64,11 @@ class Settings:
     require_auth: bool = field(
         default_factory=lambda: os.getenv("SENTINEL_REQUIRE_AUTH", "false").lower() in {"1", "true", "yes"}
     )
+    firebase_project_id: str = field(default_factory=lambda: os.getenv("FIREBASE_PROJECT_ID", "").strip())
+    firebase_service_account_json: str = field(default_factory=lambda: os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip())
+    firebase_allowed_uids: List[str] = field(
+        default_factory=lambda: _split_csv(os.getenv("SENTINEL_FIREBASE_ALLOWED_UIDS", ""))
+    )
     cors_origins: List[str] = field(
         default_factory=lambda: _split_csv(
             os.getenv(

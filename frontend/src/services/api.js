@@ -1,3 +1,5 @@
+import { auth } from './firebase';
+
 /**
  * Centralized API client for SENTINEL backend.
  * Keeps authentication headers consistent and surfaces real server errors.
@@ -22,6 +24,8 @@ async function request(path, options = {}) {
   }
   if (token) {
     headers['X-Sentinel-Token'] = token;
+  } else if (auth.currentUser) {
+    headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
   }
 
   const resp = await fetch(path, { ...options, headers });
@@ -72,6 +76,7 @@ export const api = {
     const token = getApiToken();
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['X-Sentinel-Token'] = token;
+    else if (auth.currentUser) headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
     const resp = await fetch('/api/ai/chat', {
       method: 'POST',
       headers,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Iterable, List, Set, Tuple
 from urllib.parse import urlparse
 
@@ -86,9 +86,17 @@ def validate_file_path(raw_path: str, *, allow_nonexistent: bool = False, write_
     if len(raw_path) > 1024:
         raise SecurityValidationError("File path exceeds maximum allowed length.")
 
-    # Reject raw traversal segments inside relative inputs
-    if not Path(raw_path).is_absolute() and ".." in Path(raw_path).parts:
+    # Inspect both host-native and Windows syntax regardless of the OS running tests.
+    # pathlib.Path on Linux treats C:\... as a relative filename, so Windows-only
+    # traversal and protected locations must be checked with PureWindowsPath too.
+    native_parts = Path(raw_path).parts
+    windows_parts = PureWindowsPath(raw_path).parts
+    if ".." in native_parts or ".." in windows_parts:
         raise SecurityValidationError("Path traversal sequence ('..') is not allowed.")
+
+    windows_normalized = raw_path.replace("/", "\\").lower()
+    if write_operation and any(token in windows_normalized for token in ("\\windows\\", "\\program files", "\\programdata\\")):
+        raise SecurityValidationError("Modifying Windows or Program Files directories is blocked.")
 
     try:
         expanded = Path(os.path.expandvars(raw_path)).expanduser()

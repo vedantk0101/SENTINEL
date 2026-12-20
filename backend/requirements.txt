@@ -19,3 +19,6 @@ opentelemetry-api>=1.25.0
 opentelemetry-sdk>=1.25.0
 opentelemetry-instrumentation-fastapi>=0.46b0
 pytest>=8.0.0
+
+# Server-side verification of Firebase Authentication ID tokens
+firebase-admin>=6.5.0
