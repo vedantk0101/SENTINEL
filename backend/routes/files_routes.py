@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import StrictBool, BaseModel
 
 from backend.ai.intent_engine import intent_engine
 from backend.config import settings
@@ -18,6 +19,11 @@ from backend.services.companion_client import CompanionUnavailableError, compani
 from backend.services.document_service import document_service
 
 router = APIRouter()
+
+
+class FileDeleteRequest(BaseModel):
+    path: str
+    confirmed: StrictBool = False
 
 
 @router.get("/api/files/locations", dependencies=[Depends(verify_api_auth)])
@@ -92,9 +98,9 @@ async def file_mkdir(body: FileOpRequest) -> StandardResponse:
 
 
 @router.post("/api/files/delete", dependencies=[Depends(verify_api_auth)])
-async def file_delete(body: Dict[str, Any]) -> StandardResponse:
-    path = str(body.get("path", ""))
-    confirmed = bool(body.get("confirmed", False))
+async def file_delete(body: FileDeleteRequest) -> StandardResponse:
+    path = body.path
+    confirmed = body.confirmed
     act = ProposedAction(
         action_type=ActionType.FILE_DELETE,
         parameters={"path": path},

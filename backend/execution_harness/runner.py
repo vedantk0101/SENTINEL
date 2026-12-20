@@ -105,7 +105,7 @@ def run_harness_trial(task_id: str | None = None, journal_path: Path = DEFAULT_D
     started=time.perf_counter()
     state=graph.invoke(initial_state)
     result=state["result"]
-    result.update({"task_id":state["task_id"],"status":state["status"],"wall_time_ms":round((time.perf_counter()-started)*1000,2),"model_calls":1,"resource_units":sim.resource_units})
+    result.update({"task_id":state["task_id"],"status":state["status"],"wall_time_ms":round((time.perf_counter()-started)*1000,2),"model_calls":1,"resource_units":getattr(state.get("simulator"), "resource_units", 0)})
     return result
 
 def run_baseline_trial(task_id: str | None = None) -> dict[str, Any]:
