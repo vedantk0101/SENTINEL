@@ -84,8 +84,13 @@ class KillProcessRequest(BaseModel):
 
 
 @app.get("/health")
-def health() -> Dict[str, str]:
-    return {"status": "ok"}
+def health() -> Dict[str, Any]:
+    return {
+        "status": "ok",
+        "os": os.name,
+        "stopped": _STOPPED,
+        "browser": browser_controller.status(),
+    }
 
 
 @app.post("/emergency-stop", dependencies=[Depends(verify_token)])

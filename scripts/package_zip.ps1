@@ -20,7 +20,7 @@ Get-ChildItem -Path $Root -Recurse | ForEach-Object {
     }
     if ($_.PSIsContainer) { return }
     if ($ExcludeFiles -contains $_.Name) { return }
-    if ($_.Name -like "*.pyc" -or $_.Name -like "*.zip" -or $_.Name -like "*.db-*") { return }
+    if ($_.Name -like "*.pyc" -or $_.Name -like "*.zip" -or $_.Name -like "*.db" -or $_.Name -like "*.db-*") { return }
     if ($rel -like "storage\screenshots\*" -or $rel -like "storage\uploads\*" -or $rel -like "storage\conversions\*") { return }
 
     $dest = Join-Path $Stage $rel

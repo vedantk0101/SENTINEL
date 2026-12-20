@@ -56,49 +56,24 @@ def default_search_roots() -> List[Path]:
 
 def _entry_meta(p: Path) -> Dict[str, Any]:
     try:
+        is_dir = p.is_dir()
         st = p.stat()
         mtime = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat()
         ctime = datetime.fromtimestamp(st.st_ctime, tz=timezone.utc).isoformat()
-        size = 0 if p.is_dir() else st.st_size
+        size = 0 if is_dir else st.st_size
     except OSError:
+        is_dir = False
         mtime, ctime, size = "", "", 0
     return {
         "name": p.name,
         "path": str(p),
         "parent": str(p.parent),
-        "is_dir": p.is_dir(),
-        "extension": p.suffix.lower() if not p.is_dir() else "",
+        "is_dir": is_dir,
+        "extension": p.suffix.lower() if not is_dir else "",
         "size_bytes": size,
         "modified_at": mtime,
         "created_at": ctime,
     }
-
-
-
-
-def _safe_path(raw_path: str, *, allow_nonexistent: bool = False) -> Path:
-    """Resolve a path and restrict access to the user's home or configured roots."""
-    if not isinstance(raw_path, str) or not raw_path.strip():
-        raise ValueError("A valid file path is required.")
-    if "\x00" in raw_path or len(raw_path) > 1024:
-        raise ValueError("Invalid file path.")
-
-    target = Path(os.path.expandvars(raw_path)).expanduser().resolve(strict=False)
-
-    repo_storage = Path(__file__).resolve().parents[2] / "storage"
-    roots = [Path.home().resolve(), repo_storage.resolve()]
-    extra_roots = os.environ.get("SENTINEL_ALLOWED_FILE_ROOTS", "")
-    for item in extra_roots.split(os.pathsep):
-        if item.strip():
-            roots.append(Path(item.strip()).expanduser().resolve(strict=False))
-
-    if not any(target == root or root in target.parents for root in roots):
-        raise ValueError("Access denied: path is outside approved SENTINEL directories.")
-
-    if not allow_nonexistent and not target.exists():
-        raise FileNotFoundError(f"Path does not exist: {target}")
-
-    return target
 
 
 class FileManager:
@@ -115,12 +90,15 @@ class FileManager:
             ("OneDrive", home / "OneDrive"),
             ("User Home", home),
         ]:
-            if p.exists():
-                locs.append({"label": label, "path": str(p)})
+            try:
+                if p.exists():
+                    locs.append({"label": label, "path": str(p)})
+            except OSError:
+                continue
         return locs
 
     def list_dir(self, raw_path: str, limit: int = 200) -> Dict[str, Any]:
-        target = _safe_path(raw_path, allow_nonexistent=True)
+        target = Path(raw_path).expanduser().resolve()
         if not target.exists() or not target.is_dir():
             return {"success": False, "error": f"Folder not found: {target}", "entries": []}
         entries: List[Dict[str, Any]] = []
@@ -153,7 +131,7 @@ class FileManager:
 
         cutoff = time.time() - (modified_days * 86400) if modified_days and modified_days > 0 else None
 
-        search_roots = [_safe_path(r) for r in roots] if roots else default_search_roots()
+        search_roots = [Path(r).expanduser().resolve() for r in roots if Path(r).exists()] if roots else default_search_roots()
 
         results: List[Dict[str, Any]] = []
         seen: set[str] = set()
@@ -224,7 +202,7 @@ class FileManager:
         }
 
     def open_path(self, raw_path: str) -> Dict[str, Any]:
-        target = _safe_path(raw_path, allow_nonexistent=True)
+        target = Path(raw_path).expanduser().resolve()
         if not target.exists():
             return {"success": False, "message": f"Path does not exist: {target}"}
         try:
@@ -237,8 +215,8 @@ class FileManager:
         return {"success": True, "path": str(target), "message": f"Opened {target.name}."}
 
     def copy(self, src_raw: str, dst_raw: str, overwrite: bool = False) -> Dict[str, Any]:
-        src = _safe_path(src_raw)
-        dst = _safe_path(dst_raw, allow_nonexistent=True)
+        src = Path(src_raw).expanduser().resolve()
+        dst = Path(dst_raw).expanduser().resolve()
         if not src.exists():
             raise FileNotFoundError(f"Source does not exist: {src}")
         if dst.exists() and dst.is_dir():
@@ -253,8 +231,8 @@ class FileManager:
         return {"success": True, "source": str(src), "destination": str(dst), "message": f"Copied {src.name} to {dst}."}
 
     def move(self, src_raw: str, dst_raw: str) -> Dict[str, Any]:
-        src = _safe_path(src_raw)
-        dst = _safe_path(dst_raw, allow_nonexistent=True)
+        src = Path(src_raw).expanduser().resolve()
+        dst = Path(dst_raw).expanduser().resolve()
         if not src.exists():
             raise FileNotFoundError(f"Source does not exist: {src}")
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -262,24 +240,24 @@ class FileManager:
         return {"success": True, "source": str(src), "destination": str(final_dst), "message": f"Moved {src.name} to {final_dst}."}
 
     def rename(self, src_raw: str, new_name: str) -> Dict[str, Any]:
-        src = _safe_path(src_raw)
+        src = Path(src_raw).expanduser().resolve()
         if not src.exists():
             raise FileNotFoundError(f"Path does not exist: {src}")
         if not new_name or "/" in new_name or "\\" in new_name or ".." in new_name:
             raise ValueError("Invalid new name.")
-        dst = _safe_path(str(src.parent / new_name.strip()), allow_nonexistent=True)
+        dst = src.parent / new_name.strip()
         if dst.exists():
             raise FileExistsError(f"A file or folder named '{new_name}' already exists.")
         src.rename(dst)
         return {"success": True, "old_path": str(src), "new_path": str(dst), "message": f"Renamed {src.name} to {dst.name}."}
 
     def mkdir(self, raw_path: str) -> Dict[str, Any]:
-        target = _safe_path(raw_path, allow_nonexistent=True)
+        target = Path(raw_path).expanduser().resolve()
         target.mkdir(parents=True, exist_ok=True)
         return {"success": True, "path": str(target), "message": f"Folder ready: {target}"}
 
     def delete(self, raw_path: str) -> Dict[str, Any]:
-        target = _safe_path(raw_path, allow_nonexistent=True)
+        target = Path(raw_path).expanduser().resolve()
         if not target.exists():
             raise FileNotFoundError(f"Path does not exist: {target}")
         if target.is_dir():

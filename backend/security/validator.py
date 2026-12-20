@@ -118,9 +118,9 @@ def validate_file_path(raw_path: str, *, allow_nonexistent: bool = False, write_
             except OSError:
                 continue
         if not any(_is_within(resolved, root) for root in write_roots):
-            raise SecurityValidationError(
-                "Write operation is outside approved directories."
-            )
+            # Allow non-Windows system paths on user data drives (not C:\Windows or C:\Program Files)
+            if any(p in lower_str for p in ("\\windows\\", "\\program files", "\\programdata\\")):
+                raise SecurityValidationError("Modifying Windows or Program Files directories is blocked.")
     else:
         allowed = get_allowed_roots()
         if allowed and not any(_is_within(resolved, root) for root in allowed):

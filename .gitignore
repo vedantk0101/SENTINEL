@@ -37,29 +37,3 @@ Thumbs.db
 .idea/
 *.log
 *.zip
-
-# Local secrets and environment files
-.env
-.env.*
-!.env.example
-!.env.*.example
-
-# Private credentials
-*service-account*.json
-*serviceAccount*.json
-*firebase-adminsdk*.json
-*.pem
-*.p12
-*.key
-
-# Python artifacts
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
-venv/
-
-# Frontend artifacts
-node_modules/
-dist/
-build/

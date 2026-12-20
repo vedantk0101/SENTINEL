@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -97,13 +97,15 @@ except ImportError:
 # Serve built production frontend if available
 _DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if _DIST_DIR.exists():
-    app.mount("/assets", StaticFiles(directory=_DIST_DIR / "assets"), name="assets")
+    _DIST_ROOT = _DIST_DIR.resolve()
+    if (_DIST_DIR / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=_DIST_DIR / "assets"), name="assets")
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
         if full_path.startswith("api/"):
-            return {"detail": "Not found"}
-        candidate = _DIST_DIR / full_path
-        if candidate.is_file():
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (_DIST_DIR / full_path).resolve()
+        if candidate.is_relative_to(_DIST_ROOT) and candidate.is_file():
             return FileResponse(candidate)
         return FileResponse(_DIST_DIR / "index.html")

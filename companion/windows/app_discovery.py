@@ -123,9 +123,9 @@ class AppDiscoveryService:
         ]
         skip_words = ("uninstall", "readme", "help", "manual", "website", "release notes")
         for root in roots:
-            if not root.exists():
-                continue
             try:
+                if not root.exists():
+                    continue
                 for lnk in root.rglob("*.lnk"):
                     low = lnk.stem.lower()
                     if any(w in low for w in skip_words):
@@ -203,9 +203,9 @@ class AppDiscoveryService:
 
     def _scan_execution_aliases(self, add_app) -> None:
         alias_dir = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WindowsApps"
-        if not alias_dir.exists():
-            return
         try:
+            if not alias_dir.exists():
+                return
             for item in alias_dir.iterdir():
                 if item.suffix.lower() == ".exe":
                     add_app(item.stem, str(item), "execution_alias", "alias")
@@ -218,10 +218,14 @@ class AppDiscoveryService:
             Path(os.environ.get("PROGRAMFILES(X86)", "C:\\Program Files (x86)")),
         ]
         for pf in pf_dirs:
-            if not pf.exists():
-                continue
             try:
-                for folder in pf.iterdir():
+                if not pf.exists():
+                    continue
+                folders = list(pf.iterdir())
+            except OSError:
+                continue
+            for folder in folders:
+                try:
                     if not folder.is_dir():
                         continue
                     for exe in folder.glob("*.exe"):
@@ -229,8 +233,8 @@ class AppDiscoveryService:
                         if "unins" in low or "setup" in low or "crash" in low:
                             continue
                         add_app(exe.stem, str(exe), "program_files", "executable")
-            except OSError:
-                continue
+                except OSError:
+                    continue
 
     def _scan_appx_start_apps(self, add_app) -> None:
         try:
